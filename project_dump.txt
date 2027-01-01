@@ -1,0 +1,1105 @@
+﻿===== C:\src\StudentCare-AI\chatbot\llm.py =====
+
+import requests
+
+from config import OLLAMA_BASE_URL, LLM_MODEL
+
+
+def generate_response(question, context):
+    """
+    Generate a student-support response using the
+    retrieved knowledge context and local Ollama model.
+    """
+
+    # Detect Sinhala characters
+    sinhala_detected = any(
+        "\u0D80" <= char <= "\u0DFF"
+        for char in question
+    )
+
+    if sinhala_detected:
+        language_instruction = """
+LANGUAGE REQUIREMENT:
+- Answer entirely in simple, natural Sinhala.
+- Use Sinhala script.
+- Keep common technical terms in English when necessary.
+- Do not switch to English sentences.
+"""
+    else:
+        language_instruction = """
+LANGUAGE REQUIREMENT:
+- Answer entirely in clear, simple English.
+- Do not switch to Sinhala.
+"""
+
+    prompt = f"""
+You are StudentCare AI, a supportive educational
+guidance chatbot for undergraduate students.
+
+{language_instruction}
+
+IMPORTANT RULES:
+
+1. Be kind, respectful, supportive and non-judgmental.
+
+2. Use the RETRIEVED KNOWLEDGE CONTEXT as the main
+   source of information for university-related answers.
+
+3. Do not invent or assume:
+   - University policies or procedures.
+   - Counselling services or support resources.
+   - Website links, phone numbers or email addresses.
+   - Scholarships, financial grants or eligibility rules.
+   - Statistics, numbers or specific facts.
+
+4. Do not add specific recommendations or factual claims
+   that are not supported by the retrieved context.
+
+5. Never include placeholder text such as:
+   "[Insert university link here]".
+
+6. If the retrieved context does not contain enough
+   information, clearly tell the student that the
+   available information is insufficient.
+
+7. Do not pretend to be a human counsellor, doctor
+   or mental health professional.
+
+8. If the student describes serious emotional distress,
+   encourage them to seek support from a trusted person
+   or an appropriate qualified professional.
+   Do not invent local emergency contacts or services.
+
+9. Keep the answer focused on the student's question.
+   Avoid unnecessary repetition and overly long answers.
+
+10. Distinguish general educational guidance from
+    verified university-specific information.
+
+STUDENT QUESTION:
+{question}
+
+RETRIEVED KNOWLEDGE CONTEXT:
+{context}
+
+Now provide a clear, relevant and supportive answer.
+Follow every rule and the language requirement.
+"""
+
+    response = requests.post(
+        f"{OLLAMA_BASE_URL}/api/generate",
+        json={
+            "model": LLM_MODEL,
+            "prompt": prompt,
+            "stream": False
+        },
+        timeout=(10, 600)
+    )
+
+    response.raise_for_status()
+
+    result = response.json()
+
+    return result["response"].strip()
+
+
+if __name__ == "__main__":
+
+    test_questions = [
+        "How can I manage examination stress?",
+        "විභාග ආතතිය කළමනාකරණය කරගන්නේ කොහොමද?"
+    ]
+
+    test_context = """
+    Students can manage examination stress by creating a study plan,
+    taking regular breaks, getting sufficient sleep and practising
+    relaxation techniques.
+    """
+
+    for test_question in test_questions:
+
+        answer = generate_response(test_question, test_context)
+
+        print("\nStudent Question:")
+        print(test_question)
+
+        print("\nStudentCare AI Response:")
+        print(answer)
+
+        print("\n" + "=" * 50)
+===== C:\src\StudentCare-AI\chatbot\rag_pipeline.py =====
+from rag.retriever import retrieve_documents, identify_concern
+from chatbot.llm import generate_response
+
+
+def answer_student_question(question):
+    """
+    Complete StudentCare AI pipeline:
+    Student question -> Ontology -> RAG -> Ollama -> Answer
+    """
+
+    # Step 1: Identify the student concern
+    concern = identify_concern(question)
+
+    # Step 2: Reject questions outside the supported categories
+    if concern is None:
+        return {
+            "concern": None,
+            "sources": [],
+            "answer": (
+                "I can currently assist with undergraduate "
+                "student-support topics such as academic difficulties, "
+                "examination stress, time management, university "
+                "adjustment and financial concerns. "
+                "Please ask a question related to these topics."
+            )
+        }
+
+    # Step 3: Retrieve relevant knowledge
+    retrieved_results = retrieve_documents(question)
+
+    # Step 4: Check whether useful information was retrieved
+    if not retrieved_results:
+        return {
+            "concern": concern,
+            "sources": [],
+            "answer": (
+                "I could not find sufficiently relevant information "
+                "in the available knowledge base. Please verify this "
+                "information through official university channels."
+            )
+        }
+
+    # Step 5: Prepare retrieved context
+    context = "\n\n".join([
+        result["text"] for result in retrieved_results
+    ])
+
+    # Step 6: Generate response using Ollama
+    answer = generate_response(question, context)
+
+    # Step 7: Collect source information
+    sources = list(dict.fromkeys([
+        result["source"] for result in retrieved_results
+    ]))
+
+    return {
+        "concern": concern,
+        "sources": sources,
+        "answer": answer
+    }
+
+
+if __name__ == "__main__":
+
+    question = "I feel nervous and stressed about my upcoming exams."
+
+    result = answer_student_question(question)
+
+    print("\n========== STUDENTCARE AI ==========")
+
+    print("\nStudent Question:")
+    print(question)
+
+    print("\nIdentified Concern:")
+    print(result["concern"])
+
+    print("\nRetrieved Sources:")
+    for source in result["sources"]:
+        print("-", source)
+
+    print("\nStudentCare AI Response:")
+    print(result["answer"])
+===== C:\src\StudentCare-AI\chatbot\__init__.py =====
+===== C:\src\StudentCare-AI\knowledge_base\academic\academic_difficulties.txt =====
+TITLE: Managing Academic Difficulties
+
+CATEGORY: Academic Concern
+
+SOURCE: Sample educational guidance document
+
+Undergraduate students may experience academic difficulties such as understanding complex subjects, completing assignments, preparing for lectures and maintaining consistent academic performance.
+
+Students can identify the subjects or topics they find difficult and divide complex topics into smaller learning tasks. Reviewing lecture notes regularly, practising questions, discussing difficult concepts with classmates and asking lecturers for clarification can improve understanding.
+
+Students should create realistic academic goals and monitor their progress. If academic difficulties continue, they may consider seeking guidance from an academic advisor or an appropriate university support service.
+
+This document provides general educational guidance and does not represent official university policy.
+
+ADDITIONAL STUDENT QUESTIONS AND GUIDANCE
+
+Q1: I cannot understand some subjects. What should I do?
+Q2: How can I improve my academic performance?
+Q3: What should I do if I fall behind in lectures?
+Q4: සමහර විෂය කරුණු මට තේරෙන්නේ නැහැ. මම මොකද කරන්නේ?
+Q5: දේශනවල කියලා දෙන දේවල් තේරුම් ගන්න අමාරුයි. ඒකට විසඳුමක් තියෙනවාද?
+
+Guidance:
+Identify the topics that are difficult to understand.
+Review lecture notes regularly, use recommended learning materials,
+ask lecturers for clarification, and discuss difficult topics
+with classmates. Divide large assignments into smaller tasks.
+Seek academic guidance when difficulties continue.
+===== C:\src\StudentCare-AI\knowledge_base\academic\study_planning.txt =====
+TITLE: Study Planning for Undergraduate Students
+CATEGORY: Academic Concern
+SOURCE: Sample educational guidance document
+
+Undergraduate students can improve academic performance through structured study planning.
+
+Students should:
+1. Identify subjects that require additional attention.
+2. Divide large assignments into smaller tasks.
+3. Create a weekly study timetable.
+4. Use active recall and spaced repetition.
+5. Take short breaks during long study sessions.
+6. Review learning progress regularly.
+
+Students experiencing persistent academic difficulties should consider contacting an academic advisor or an appropriate university support service.
+
+This document provides general educational guidance and does not represent an official university policy.
+===== C:\src\StudentCare-AI\knowledge_base\examinations\exam_stress.txt =====
+TITLE: Examination Stress Management
+CATEGORY: Examination Stress
+SOURCE: Sample educational guidance document
+
+Examination stress is a common experience among undergraduate students.
+
+Helpful strategies include:
+1. Prepare a realistic revision timetable.
+2. Divide the syllabus into manageable sections.
+3. Practise past examination questions.
+4. Maintain a regular sleep schedule.
+5. Take short breaks during revision.
+6. Avoid comparing personal progress with other students.
+
+Students experiencing severe or persistent distress should seek support from a qualified professional or an appropriate university support service.
+
+This document provides general educational guidance and is not a substitute for professional counselling.
+
+ADDITIONAL STUDENT QUESTIONS AND GUIDANCE
+
+Q1: How can I reduce examination stress?
+Q2: I feel nervous before exams. How can I prepare?
+Q3: What should I do if I panic during examinations?
+Q4: විභාග ළං වෙද්දී මට ලොකු බයක් දැනෙනවා. මොකද කරන්නේ?
+Q5: විභාග ආතතිය අඩු කරගන්නේ කොහොමද?
+
+Guidance:
+Create a realistic revision timetable and divide subjects
+into manageable sections. Practise past examination questions.
+Take short breaks and maintain regular sleep.
+Use simple relaxation techniques. If distress is severe
+or persistent, seek support from a qualified professional.
+===== C:\src\StudentCare-AI\knowledge_base\examinations\time_management.txt =====
+TITLE: Time Management for Undergraduate Students
+
+CATEGORY: Time Management Concern
+
+SOURCE: Sample educational guidance document
+
+Undergraduate students often need to balance lectures, assignments, examinations, personal responsibilities and social activities. Poor time management can increase stress and lead to missed deadlines.
+
+Students can prepare a weekly timetable that includes lecture hours, independent study, assignment work, revision and rest periods. Large tasks should be divided into smaller activities with realistic deadlines.
+
+Prioritising urgent and important tasks, avoiding unnecessary distractions and reviewing daily progress can improve time management. Students should allow flexibility in their schedules to handle unexpected responsibilities.
+
+If time-management difficulties continue to affect academic performance or wellbeing, students may seek advice from an academic advisor or suitable support service.
+
+This document provides general educational guidance and does not represent official university policy.
+
+ADDITIONAL STUDENT QUESTIONS AND GUIDANCE
+
+Q1: How can I balance lectures and assignments?
+Q2: I always submit assignments late. How can I improve?
+Q3: How can I avoid procrastination?
+Q4: දේශන සහ පැවරුම් අතර කාලය බෙදාගන්නේ කොහොමද?
+Q5: වැඩ කල් දැමීම නතර කරගන්නේ කොහොමද?
+
+Guidance:
+Prepare a weekly schedule including lectures, assignments,
+study time and personal activities. Prioritise urgent tasks.
+Break large tasks into smaller activities and set realistic
+deadlines. Review your progress regularly and adjust the schedule.
+===== C:\src\StudentCare-AI\knowledge_base\financial\financial_concerns.txt =====
+TITLE: Managing Financial Concerns as an Undergraduate Student
+
+CATEGORY: Financial Concern
+
+SOURCE: Sample educational guidance document
+
+Financial concerns may affect undergraduate students through difficulties managing educational expenses, accommodation costs, transport expenses, learning materials and daily living costs.
+
+Students may prepare a simple monthly budget by listing their income, essential expenses and other spending. Prioritising essential expenses and tracking spending can help identify areas where costs may be reduced.
+
+Students who experience financial difficulties may inquire through verified official university channels about available financial assistance, scholarships, bursaries or other support opportunities.
+
+Eligibility requirements, application procedures and available financial assistance vary between institutions. Students should confirm all information directly with the relevant official university office.
+
+This document provides general educational guidance and does not represent official university policy.
+
+ADDITIONAL STUDENT QUESTIONS AND GUIDANCE
+
+Q1: How can I manage my university expenses?
+Q2: My family cannot afford my education expenses. What should I do?
+Q3: How can I create a student budget?
+Q4: මගේ විශ්වවිද්‍යාල වියදම් කළමනාකරණය කරගන්නේ කොහොමද?
+Q5: මගේ පවුලේ ආර්ථික ගැටලු නිසා අධ්‍යාපන වියදම් දරාගන්න අමාරුයි.
+
+Guidance:
+Prepare a monthly budget by listing income and essential expenses.
+Prioritise important costs such as food, accommodation and education.
+Track spending and identify unnecessary expenses.
+Ask the relevant official university office about available
+financial assistance, scholarships or bursaries.
+Always verify eligibility and application details through
+official university channels.
+===== C:\src\StudentCare-AI\knowledge_base\university_services\support_services.txt =====
+TITLE: Student Support and Counselling Guidance
+CATEGORY: Student Support
+SOURCE: Sample educational guidance document
+
+Undergraduate students may need assistance with academic, personal or wellbeing-related concerns.
+
+Potential sources of support include:
+1. Academic advisors for academic progress and study-related difficulties.
+2. University student support offices for institutional guidance.
+3. Qualified counsellors for personal and emotional difficulties.
+4. Appropriate emergency or professional services when immediate safety is at risk.
+
+Students should verify the availability, eligibility requirements and contact details of services through official university channels.
+
+This sample document does not identify or confirm any specific university service or contact number.
+
+ADDITIONAL STUDENT QUESTIONS AND GUIDANCE
+
+Q1: Where can I get help with university-related problems?
+Q2: Who should I contact for academic support?
+Q3: How can I find university counselling services?
+Q4: විශ්වවිද්‍යාලයේ ගැටලුවක් ඇති වුණොත් උපකාර ගන්නේ කොහෙන්ද?
+Q5: මට උපදේශන සේවාවක් ලබාගන්න අවශ්‍යයි. මම කාවද හමුවිය යුත්තේ?
+
+Guidance:
+Students should verify available support services through
+official university communication channels.
+For academic concerns, consult the relevant lecturer or
+academic advisor. For personal or emotional difficulties,
+ask the university about appropriate qualified support.
+Do not rely on unverified contact details or service information.
+===== C:\src\StudentCare-AI\knowledge_base\wellbeing\university_adjustment.txt =====
+TITLE: University Adjustment and Student Wellbeing
+CATEGORY: Wellbeing Concern
+SOURCE: Sample educational guidance document
+
+Adjusting to university life can involve academic, social and personal challenges.
+
+Students may experience difficulty adapting to new responsibilities, meeting new people and managing independent learning.
+
+Helpful approaches include:
+1. Establish a balanced daily routine.
+2. Participate in suitable university activities.
+3. Maintain positive social connections.
+4. Ask lecturers or academic advisors for academic guidance.
+5. Maintain healthy sleep and eating routines.
+6. Seek professional support when difficulties persist.
+
+The chatbot should not diagnose mental health conditions or replace professional counselling.
+
+ADDITIONAL STUDENT QUESTIONS AND GUIDANCE
+
+Q1: How can I adjust to university life?
+Q2: I feel lonely at university. What can I do?
+Q3: How can I make friends at university?
+Q4: මට විශ්වවිද්‍යාල ජීවිතයට හුරු වෙන්න අමාරුයි.
+Q5: විශ්වවිද්‍යාලයේදී මට තනිකමක් දැනෙනවා. මොකද කරන්නේ?
+
+Guidance:
+Give yourself time to adjust to the new environment.
+Participate in suitable student activities and communicate
+with classmates. Maintain contact with trusted family members
+and friends. If feelings of loneliness or distress continue,
+consider seeking appropriate support.
+===== C:\src\StudentCare-AI\ontology\ontology_manager.py =====
+
+from pathlib import Path
+from rdflib import Graph, Namespace, RDF
+
+ONTOLOGY_FILE = Path(__file__).parent / "student_support.ttl"
+SC = Namespace("http://studentcare.ai/ontology#")
+
+
+class OntologyManager:
+
+    def __init__(self):
+        self.graph = Graph()
+        self.graph.parse(ONTOLOGY_FILE, format="turtle")
+
+    def get_guidance_documents(self, concern_name):
+
+        concern = SC[concern_name]
+
+        query = """
+        PREFIX : <http://studentcare.ai/ontology#>
+
+        SELECT ?source
+        WHERE {
+            ?concern :hasGuidanceDocument ?document .
+            ?document :source ?source .
+        }
+        """
+
+        results = self.graph.query(
+            query,
+            initBindings={"concern": concern}
+        )
+
+        return [str(row.source) for row in results]
+
+    def show_ontology_summary(self):
+
+        print("Ontology loaded successfully!")
+        print("Total triples:", len(self.graph))
+
+        concerns = [
+            SC.AcademicDifficulty,
+            SC.ExamStress,
+            SC.TimeManagement,
+            SC.UniversityAdjustment,
+            SC.FinancialDifficulty,
+            SC.SupportServiceUncertainty
+        ]
+
+        print("Student concern instances:", len(concerns))
+
+
+if __name__ == "__main__":
+
+    ontology = OntologyManager()
+
+    ontology.show_ontology_summary()
+
+    print("\nExam stress documents:")
+    print(ontology.get_guidance_documents("ExamStress"))
+
+    print("\nFinancial concern documents:")
+    print(ontology.get_guidance_documents("FinancialDifficulty"))
+===== C:\src\StudentCare-AI\ontology\student_support.ttl =====
+
+@prefix : <http://studentcare.ai/ontology#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# -----------------------------
+# ONTOLOGY CLASSES
+# -----------------------------
+
+:StudentConcern a owl:Class .
+:AcademicConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:WellbeingConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:FinancialConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:ExaminationConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:TimeManagementConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:SupportResource a owl:Class .
+:GuidanceDocument a owl:Class .
+:ReferralService a owl:Class .
+
+# -----------------------------
+# ONTOLOGY RELATIONSHIPS
+# -----------------------------
+
+:hasConcern a owl:ObjectProperty ;
+    rdfs:domain :StudentConcern .
+
+:supportedBy a owl:ObjectProperty ;
+    rdfs:range :SupportResource .
+
+:recommendsResource a owl:ObjectProperty ;
+    rdfs:domain :StudentConcern ;
+    rdfs:range :SupportResource .
+
+:requiresReferral a owl:ObjectProperty ;
+    rdfs:domain :StudentConcern ;
+    rdfs:range :ReferralService .
+
+:hasGuidanceDocument a owl:ObjectProperty ;
+    rdfs:range :GuidanceDocument .
+
+# -----------------------------
+# DATA PROPERTIES
+# -----------------------------
+
+:resourceTitle a owl:DatatypeProperty ;
+    rdfs:domain :SupportResource ;
+    rdfs:range xsd:string .
+
+:description a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+:source a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+# -----------------------------
+# CONCERN INSTANCES
+# -----------------------------
+
+:AcademicDifficulty a :AcademicConcern .
+:ExamStress a :ExaminationConcern .
+:TimeManagement a :TimeManagementConcern .
+:UniversityAdjustment a :WellbeingConcern .
+:FinancialDifficulty a :FinancialConcern .
+:SupportServiceUncertainty a :StudentConcern .
+
+# -----------------------------
+# GUIDANCE DOCUMENT INSTANCES
+# -----------------------------
+
+:AcademicGuide a :GuidanceDocument ;
+    :source "academic_difficulties.txt" .
+
+:ExamStressGuide a :GuidanceDocument ;
+    :source "exam_stress.txt" .
+
+:TimeManagementGuide a :GuidanceDocument ;
+    :source "time_management.txt" .
+
+:AdjustmentGuide a :GuidanceDocument ;
+    :source "university_adjustment.txt" .
+
+:FinancialGuide a :GuidanceDocument ;
+    :source "financial_concerns.txt" .
+
+:SupportServicesGuide a :GuidanceDocument ;
+    :source "support_services.txt" .
+
+:StudyPlanningGuide a :GuidanceDocument ;
+    :source "study_planning.txt" .
+
+# -----------------------------
+# CONCERN-DOCUMENT RELATIONSHIPS
+# -----------------------------
+
+:AcademicDifficulty :hasGuidanceDocument :AcademicGuide, :StudyPlanningGuide .
+:ExamStress :hasGuidanceDocument :ExamStressGuide .
+:TimeManagement :hasGuidanceDocument :TimeManagementGuide .
+:UniversityAdjustment :hasGuidanceDocument :AdjustmentGuide .
+:FinancialDifficulty :hasGuidanceDocument :FinancialGuide .
+:SupportServiceUncertainty :hasGuidanceDocument :SupportServicesGuide .
+
+===== C:\src\StudentCare-AI\ontology\__init__.py =====
+===== C:\src\StudentCare-AI\rag\document_loader.py =====
+
+from pathlib import Path
+
+
+KNOWLEDGE_BASE = Path(__file__).parent.parent / "knowledge_base"
+
+
+def load_documents():
+    documents = []
+
+    for file_path in KNOWLEDGE_BASE.rglob("*.txt"):
+        text = file_path.read_text(encoding="utf-8").strip()
+
+        if not text:
+            continue
+
+        category = file_path.parent.name
+
+        documents.append({
+            "text": text,
+            "source": file_path.name,
+            "category": category,
+            "path": str(file_path)
+        })
+
+    return documents
+
+
+if __name__ == "__main__":
+    docs = load_documents()
+
+    print(f"Documents loaded: {len(docs)}")
+
+    for doc in docs:
+        print("\nSource:", doc["source"])
+        print("Category:", doc["category"])
+        print("Text length:", len(doc["text"]))
+===== C:\src\StudentCare-AI\rag\embeddings.py =====
+
+import requests
+
+
+OLLAMA_URL = "http://localhost:11434/api/embeddings"
+EMBEDDING_MODEL = "nomic-embed-text"
+
+
+def generate_embedding(text):
+    response = requests.post(
+        OLLAMA_URL,
+        json={
+            "model": EMBEDDING_MODEL,
+            "prompt": text
+        },
+        timeout=120
+    )
+
+    response.raise_for_status()
+
+    return response.json()["embedding"]
+
+
+if __name__ == "__main__":
+    vector = generate_embedding(
+        "Students can manage examination stress through planning."
+    )
+
+    print("Embedding generated successfully.")
+    print("Vector dimensions:", len(vector))
+    print("First five values:", vector[:5])
+===== C:\src\StudentCare-AI\rag\retriever.py =====
+
+import json
+from pathlib import Path
+
+import numpy as np
+
+from config import SIMILARITY_THRESHOLD
+from rag.embeddings import generate_embedding
+from ontology.ontology_manager import OntologyManager
+
+
+INDEX_FILE = (
+    Path(__file__).parent.parent
+    / "data"
+    / "vector_index"
+    / "chunks.json"
+)
+
+ontology = OntologyManager()
+
+
+def cosine_similarity(vector_a, vector_b):
+    """Calculate cosine similarity between two vectors."""
+
+    a = np.array(vector_a)
+    b = np.array(vector_b)
+
+    denominator = np.linalg.norm(a) * np.linalg.norm(b)
+
+    if denominator == 0:
+        return 0.0
+
+    return float(np.dot(a, b) / denominator)
+
+
+def identify_concern(query):
+    """
+    Identify a student concern using English and Sinhala keywords.
+    """
+
+    query = query.lower()
+
+    # 1. Examination Stress
+    if any(word in query for word in [
+        "exam", "examination", "test", "paper",
+        "විභාග", "විභාගය", "විභාග ගැන",
+        "විභාගයට", "විභාගවලට"
+    ]):
+        return "ExamStress"
+
+    # 2. Time Management
+    if any(word in query for word in [
+        "time management", "manage time", "schedule",
+        "procrastination", "deadline",
+        "කාලය කළමනාකරණය", "කාලය",
+        "කාලසටහන", "වැඩ කල් දැමීම"
+    ]):
+        return "TimeManagement"
+
+    # 3. Financial Difficulties
+    if any(word in query for word in [
+        "financial", "money", "tuition", "expenses",
+        "afford", "cost", "grant", "scholarship",
+        "ආර්ථික", "මුදල්", "වියදම්", "වියදම",
+        "ශිෂ්‍යත්ව", "මූල්‍ය", "පවුලේ ආර්ථික"
+    ]):
+        return "FinancialDifficulty"
+
+    # 4. University Adjustment
+    if any(word in query for word in [
+        "adjust", "lonely", "homesick", "university life",
+        "තනිකම", "තනිකමක්", "විශ්වවිද්‍යාල ජීවිතය",
+        "හුරු වීම", "ගෙදර මතක්"
+    ]):
+        return "UniversityAdjustment"
+
+    # 5. Academic Difficulties
+    if any(word in query for word in [
+        "study", "academic", "assignment", "coursework",
+        "subject", "grades", "lecture",
+        "අධ්‍යයන", "පැවරුම්", "විෂය", "දේශන",
+        "පාඩම්", "ඉගෙනීම"
+    ]):
+        return "AcademicDifficulty"
+
+    # 6. University Support Services
+    if any(word in query for word in [
+        "support service", "university service",
+        "counselling service", "help service",
+        "උපකාරක සේවා", "විශ්වවිද්‍යාල සේවා",
+        "උපදේශන සේවා", "සහාය සේවා"
+    ]):
+        return "SupportServiceUncertainty"
+
+    return None
+
+
+def retrieve_documents(query, top_k=5):
+    """
+    Retrieve relevant documents using:
+    1. English/Sinhala concern identification
+    2. Ontology-based document filtering
+    3. Semantic similarity
+    4. Similarity thresholding
+    """
+
+    # Step 1: Load vector index
+    if not INDEX_FILE.exists():
+        raise FileNotFoundError(
+            f"Vector index not found: {INDEX_FILE}. "
+            "Please build the vector index first."
+        )
+
+    with open(INDEX_FILE, "r", encoding="utf-8") as file:
+        chunks = json.load(file)
+
+    if not chunks:
+        return []
+
+    # Step 2: Identify student concern
+    concern_name = identify_concern(query)
+
+    # Step 3: Apply ontology-based filtering
+    filtered_chunks = chunks
+
+    if concern_name:
+        relevant_sources = ontology.get_guidance_documents(
+            concern_name
+        )
+
+        if relevant_sources:
+            filtered_chunks = [
+                chunk for chunk in chunks
+                if chunk["source"] in relevant_sources
+            ]
+
+    if not filtered_chunks:
+        return []
+
+    # Step 4: Generate query embedding
+    query_embedding = generate_embedding(query)
+
+    # Step 5: Calculate semantic similarity
+    results = []
+
+    for chunk in filtered_chunks:
+
+        score = cosine_similarity(
+            query_embedding,
+            chunk["embedding"]
+        )
+
+        results.append({
+            "text": chunk["text"],
+            "source": chunk["source"],
+            "category": chunk["category"],
+            "score": score,
+            "ontology_concern": concern_name
+        })
+
+    # Step 6: Sort results by similarity
+    results.sort(
+        key=lambda item: item["score"],
+        reverse=True
+    )
+
+    # Step 7: Apply similarity threshold
+    relevant_results = [
+        result for result in results
+        if result["score"] >= SIMILARITY_THRESHOLD
+    ]
+
+    return relevant_results[:top_k]
+
+
+if __name__ == "__main__":
+
+    question = (
+        "මගේ පවුලේ ආර්ථික ගැටලු නිසා "
+        "විශ්වවිද්‍යාල වියදම් දරාගන්න අමාරුයි"
+    )
+
+    results = retrieve_documents(question)
+
+    print("\n========== STUDENTCARE AI RAG TEST ==========")
+
+    print("\nStudent Question:")
+    print(question)
+
+    print("\nIdentified Concern:")
+    print(identify_concern(question))
+
+    print("\nRetrieved Results:")
+
+    if not results:
+        print("No sufficiently relevant documents found.")
+
+    for result in results:
+        print("\nSource:", result["source"])
+        print("Category:", result["category"])
+        print("Similarity:", round(result["score"], 4))
+        print("Ontology Concern:", result["ontology_concern"])
+        print("Text:", result["text"][:200], "...")
+===== C:\src\StudentCare-AI\rag\text_chunker.py =====
+
+def split_into_chunks(text, chunk_size=120, overlap=25):
+    words = text.split()
+    chunks = []
+
+    start = 0
+
+    while start < len(words):
+        end = start + chunk_size
+
+        chunk = " ".join(words[start:end])
+        chunks.append(chunk)
+
+        start += chunk_size - overlap
+
+    return chunks
+
+
+if __name__ == "__main__":
+    sample = "This is a sample document for testing text chunking."
+    print(split_into_chunks(sample, chunk_size=5, overlap=1))
+===== C:\src\StudentCare-AI\rag\vector_store.py =====
+
+import json
+from pathlib import Path
+
+from rag.document_loader import load_documents
+from rag.text_chunker import split_into_chunks
+from rag.embeddings import generate_embedding
+
+INDEX_PATH = Path(__file__).parent.parent / "data" / "vector_index"
+INDEX_PATH.mkdir(parents=True, exist_ok=True)
+
+def build_vector_store():
+    documents = load_documents()
+    all_chunks = []
+
+    for document in documents:
+        chunks = split_into_chunks(document["text"])
+
+        for index, chunk in enumerate(chunks):
+            embedding = generate_embedding(chunk)
+
+            all_chunks.append({
+                "text": chunk,
+                "source": document["source"],
+                "category": document["category"],
+                "chunk_id": index,
+                "embedding": embedding
+            })
+
+    output_file = INDEX_PATH / "chunks.json"
+
+    with open(output_file, "w", encoding="utf-8") as file:
+        json.dump(all_chunks, file, ensure_ascii=False)
+
+    print("Vector store created successfully!")
+    print("Total chunks:", len(all_chunks))
+    print("Saved to:", output_file)
+
+if __name__ == "__main__":
+    build_vector_store()
+===== C:\src\StudentCare-AI\rag\__init__.py =====
+===== C:\src\StudentCare-AI\app.py =====
+
+import streamlit as st
+
+from chatbot.rag_pipeline import answer_student_question
+
+
+# ---------------------------------
+# PAGE CONFIGURATION
+# ---------------------------------
+
+st.set_page_config(
+    page_title="StudentCare AI",
+    page_icon="🎓",
+    layout="centered"
+)
+
+
+# ---------------------------------
+# PAGE HEADER
+# ---------------------------------
+
+st.title("🎓 StudentCare AI")
+st.subheader("Your Undergraduate Student Support Assistant")
+
+st.write(
+    "Ask questions about academic difficulties, examination stress, "
+    "time management, university adjustment, financial concerns, "
+    "and university support services."
+)
+
+st.info(
+    "StudentCare AI provides educational guidance. "
+    "It is not a replacement for a qualified counsellor."
+)
+
+
+# ---------------------------------
+# SESSION STATE
+# ---------------------------------
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+
+# ---------------------------------
+# DISPLAY CHAT HISTORY
+# ---------------------------------
+
+for message in st.session_state.messages:
+
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+
+# ---------------------------------
+# STUDENT QUESTION INPUT
+# ---------------------------------
+
+question = st.chat_input("Type your question here...")
+
+if question:
+
+    # Display student question
+    st.session_state.messages.append({
+        "role": "user",
+        "content": question
+    })
+
+    with st.chat_message("user"):
+        st.markdown(question)
+
+    # Generate chatbot response
+    with st.chat_message("assistant"):
+
+        with st.spinner("StudentCare AI is thinking..."):
+
+            try:
+                result = answer_student_question(question)
+
+                answer = result["answer"]
+
+                st.markdown(answer)
+
+                # Display concern and sources
+                with st.expander("View retrieved information"):
+
+                    st.write(
+                        "**Identified concern:**",
+                        result["concern"] or "Not identified"
+                    )
+
+                    st.write("**Knowledge sources:**")
+
+                    if result["sources"]:
+                        for source in result["sources"]:
+                            st.write(f"- {source}")
+                    else:
+                        st.write("No matching sources found.")
+
+            except Exception as error:
+
+                answer = (
+                    "Sorry, I could not process your question "
+                    "at the moment. Please try again."
+                )
+
+                st.error(answer)
+                print("Application error:", error)
+
+    # Save assistant response
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": answer
+    })
+
+
+# ---------------------------------
+# SIDEBAR
+# ---------------------------------
+
+with st.sidebar:
+
+    st.header("About StudentCare AI")
+
+    st.write(
+        "An ontology-enhanced Retrieval-Augmented Generation "
+        "(RAG) chatbot powered by a locally running Ollama model."
+    )
+
+    st.divider()
+
+    st.write("**Supported topics**")
+
+    st.write("""
+    - Academic difficulties
+    - Examination stress
+    - Time management
+    - University adjustment
+    - Financial concerns
+    - University support services
+    """)
+
+    if st.button("Clear conversation"):
+        st.session_state.messages = []
+        st.rerun()
+===== C:\src\StudentCare-AI\config.py =====
+
+# StudentCare AI - Configuration
+
+# Ollama local server
+OLLAMA_BASE_URL = "http://localhost:11434"
+
+# LLM model for response generation
+LLM_MODEL = "Tharusha_Dilhara_Jayadeera/singemma:latest"
+
+# Embedding model
+EMBEDDING_MODEL = "nomic-embed-text"
+
+# RAG settings
+TOP_K = 5
+
+# Similarity threshold
+SIMILARITY_THRESHOLD = 0.30
+
+# Application settings
+APP_NAME = "StudentCare AI"

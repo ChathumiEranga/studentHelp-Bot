@@ -1,0 +1,32 @@
+TITLE: University Adjustment and Student Wellbeing
+CATEGORY: Wellbeing Concern
+SOURCE: Sample educational guidance document
+
+Adjusting to university life can involve academic, social and personal challenges.
+
+Students may experience difficulty adapting to new responsibilities, meeting new people and managing independent learning.
+
+Helpful approaches include:
+1. Establish a balanced daily routine.
+2. Participate in suitable university activities.
+3. Maintain positive social connections.
+4. Ask lecturers or academic advisors for academic guidance.
+5. Maintain healthy sleep and eating routines.
+6. Seek professional support when difficulties persist.
+
+The chatbot should not diagnose mental health conditions or replace professional counselling.
+
+ADDITIONAL STUDENT QUESTIONS AND GUIDANCE
+
+Q1: How can I adjust to university life?
+Q2: I feel lonely at university. What can I do?
+Q3: How can I make friends at university?
+Q4: මට විශ්වවිද්‍යාල ජීවිතයට හුරු වෙන්න අමාරුයි.
+Q5: විශ්වවිද්‍යාලයේදී මට තනිකමක් දැනෙනවා. මොකද කරන්නේ?
+
+Guidance:
+Give yourself time to adjust to the new environment.
+Participate in suitable student activities and communicate
+with classmates. Maintain contact with trusted family members
+and friends. If feelings of loneliness or distress continue,
+consider seeking appropriate support.

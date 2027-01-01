@@ -1,0 +1,113 @@
+
+@prefix : <http://studentcare.ai/ontology#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# -----------------------------
+# ONTOLOGY CLASSES
+# -----------------------------
+
+:StudentConcern a owl:Class .
+:AcademicConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:WellbeingConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:FinancialConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:ExaminationConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:TimeManagementConcern a owl:Class ;
+    rdfs:subClassOf :StudentConcern .
+
+:SupportResource a owl:Class .
+:GuidanceDocument a owl:Class .
+:ReferralService a owl:Class .
+
+# -----------------------------
+# ONTOLOGY RELATIONSHIPS
+# -----------------------------
+
+:hasConcern a owl:ObjectProperty ;
+    rdfs:domain :StudentConcern .
+
+:supportedBy a owl:ObjectProperty ;
+    rdfs:range :SupportResource .
+
+:recommendsResource a owl:ObjectProperty ;
+    rdfs:domain :StudentConcern ;
+    rdfs:range :SupportResource .
+
+:requiresReferral a owl:ObjectProperty ;
+    rdfs:domain :StudentConcern ;
+    rdfs:range :ReferralService .
+
+:hasGuidanceDocument a owl:ObjectProperty ;
+    rdfs:range :GuidanceDocument .
+
+# -----------------------------
+# DATA PROPERTIES
+# -----------------------------
+
+:resourceTitle a owl:DatatypeProperty ;
+    rdfs:domain :SupportResource ;
+    rdfs:range xsd:string .
+
+:description a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+:source a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+# -----------------------------
+# CONCERN INSTANCES
+# -----------------------------
+
+:AcademicDifficulty a :AcademicConcern .
+:ExamStress a :ExaminationConcern .
+:TimeManagement a :TimeManagementConcern .
+:UniversityAdjustment a :WellbeingConcern .
+:FinancialDifficulty a :FinancialConcern .
+:SupportServiceUncertainty a :StudentConcern .
+
+# -----------------------------
+# GUIDANCE DOCUMENT INSTANCES
+# -----------------------------
+
+:AcademicGuide a :GuidanceDocument ;
+    :source "academic_difficulties.txt" .
+
+:ExamStressGuide a :GuidanceDocument ;
+    :source "exam_stress.txt" .
+
+:TimeManagementGuide a :GuidanceDocument ;
+    :source "time_management.txt" .
+
+:AdjustmentGuide a :GuidanceDocument ;
+    :source "university_adjustment.txt" .
+
+:FinancialGuide a :GuidanceDocument ;
+    :source "financial_concerns.txt" .
+
+:SupportServicesGuide a :GuidanceDocument ;
+    :source "support_services.txt" .
+
+:StudyPlanningGuide a :GuidanceDocument ;
+    :source "study_planning.txt" .
+
+# -----------------------------
+# CONCERN-DOCUMENT RELATIONSHIPS
+# -----------------------------
+
+:AcademicDifficulty :hasGuidanceDocument :AcademicGuide, :StudyPlanningGuide .
+:ExamStress :hasGuidanceDocument :ExamStressGuide .
+:TimeManagement :hasGuidanceDocument :TimeManagementGuide .
+:UniversityAdjustment :hasGuidanceDocument :AdjustmentGuide .
+:FinancialDifficulty :hasGuidanceDocument :FinancialGuide .
+:SupportServiceUncertainty :hasGuidanceDocument :SupportServicesGuide .
+
